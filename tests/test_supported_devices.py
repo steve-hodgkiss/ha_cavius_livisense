@@ -73,6 +73,32 @@ async def test_entities_and_diagnostics(coordinator):
         call.args[0]()
 
 
+async def test_mains_smoke_detector(coordinator):
+    """Mains powered smoke detectors get smoke entities and fire routing."""
+    data = hub_data()
+    data["devices"] = [
+        {"id": "remote", "name": "Remote", "type": "CaviusGroup", "model": "REMOTECAVIUS",
+         "state": {"alarm": None, "updatedAt": 100}},
+        {"id": "mains", "name": "Mains", "type": "CaviusGroup", "model": "MAINSSMOKECAVIUS",
+         "state": {"alarm": None, "updatedAt": 100}},
+    ]
+    coordinator.client.hub = AsyncMock(return_value=data)
+    await coordinator.async_refresh()
+    entry = SimpleNamespace(runtime_data=coordinator, async_on_unload=MagicMock())
+    entities = []
+    await binary_sensor.async_setup_entry(coordinator.hass, entry, entities.extend)
+    by_id = {entity.unique_id: entity for entity in entities}
+    assert by_id["mains_smoke"].device_class == BinarySensorDeviceClass.SMOKE
+    assert "mains_heat" not in by_id
+    assert coordinator.alarm_state("hub", "mains") is False
+    await coordinator.async_apply_message("hub:event", event(1110, "mains"))
+    assert coordinator.alarm_state("hub", "mains") is True
+    await coordinator.async_apply_message("hub:event", event(1659, "mains"))
+    assert coordinator.alarm_state("hub", "mains") is False
+    for call in entry.async_on_unload.call_args_list:
+        call.args[0]()
+
+
 @pytest.mark.parametrize("code", [1110, 1111])
 @pytest.mark.parametrize("clear", [1659, 9421, 9422])
 @pytest.mark.parametrize("field", ["device", "subject"])

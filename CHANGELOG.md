@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Recognize `MAINSSMOKECAVIUS` (mains powered) as a smoke detector, using the existing smoke alarm and diagnostic handling.
+
 ## 0.1.1
 
 - Recognize `SMOKECAVIUS_BLACK` as a smoke detector, using the existing smoke alarm and diagnostic handling.

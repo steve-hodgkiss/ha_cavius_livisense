@@ -17,7 +17,7 @@ For manual installation, copy `custom_components/cavius_livisense` to your Home 
 
 Enter your Cavius Alarm account email and password in the Home Assistant UI. The integration validates them with the LiviSense login API. Each account can be configured once. If credentials expire or change, Home Assistant requests reauthentication.
 
-The integration discovers all hub IDs returned by the account profile and supported devices reported by each hub: `SMOKECAVIUS` and `SMOKECAVIUS_BLACK` smoke detectors, `HEATCAVIUS` heat detectors and `REMOTECAVIUS` Smart Remotes. Each appears as a separate device linked to its hub. Unknown models are ignored and reported in the Home Assistant log once per model per integration load, with the count at first discovery. Potentially sensitive model values are redacted.
+The integration discovers all hub IDs returned by the account profile and supported devices reported by each hub: `SMOKECAVIUS`, `SMOKECAVIUS_BLACK` and `MAINSSMOKECAVIUS` (mains powered) smoke detectors, `HEATCAVIUS` heat detectors and `REMOTECAVIUS` Smart Remotes. Each appears as a separate device linked to its hub. Unknown models are ignored and reported in the Home Assistant log once per model per integration load, with the count at first discovery. Potentially sensitive model values are redacted.
 
 ## Current entities
 
