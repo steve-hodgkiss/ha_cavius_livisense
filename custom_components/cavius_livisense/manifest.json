@@ -1,10 +1,14 @@
 {
   "domain": "cavius_livisense",
   "name": "Cavius LiviSense",
-  "version": "0.1.1",
+  "codeowners": [
+    "@kyrre-martila"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/kyrre-martila/ha_cavius_livisense",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/kyrre-martila/ha_cavius_livisense/issues",
-  "iot_class": "cloud_polling",
-  "requirements": []
+  "requirements": [],
+  "version": "0.1.1"
 }

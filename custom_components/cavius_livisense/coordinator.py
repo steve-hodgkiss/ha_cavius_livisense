@@ -8,17 +8,20 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import ApiError, AuthError, LiviSenseClient
-from .const import DOMAIN, UPDATE_INTERVAL, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
+from .const import DOMAIN, DRILL_STATES, UPDATE_INTERVAL, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
 from .privacy import safe_identifier
 from .faults import FAULT_CODES, FaultEvidence
 
 
 _LOGGER = logging.getLogger(__name__)
+
+type CaviusConfigEntry = ConfigEntry[LiviSenseCoordinator]
 
 
 def _unwrap(response: dict[str, Any]) -> dict[str, Any]:
@@ -31,8 +34,8 @@ def _unwrap(response: dict[str, Any]) -> dict[str, Any]:
 class LiviSenseCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     """Serialize REST snapshots and WebSocket state updates."""
 
-    def __init__(self, hass: HomeAssistant, client: LiviSenseClient) -> None:
-        super().__init__(hass, logger=_LOGGER, name=DOMAIN, update_interval=UPDATE_INTERVAL)
+    def __init__(self, hass: HomeAssistant, client: LiviSenseClient, entry: CaviusConfigEntry | None = None) -> None:
+        super().__init__(hass, logger=_LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL)
         self.client = client
         self._warned_models: set[str] = set()
         self._state_lock = asyncio.Lock()
@@ -175,9 +178,8 @@ class LiviSenseCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         hub_id = hub["id"]
         async with self._state_lock:
             # Drill lifecycle is diagnostic only; it must never set a fire flag.
-            drill = {9811: "planned", 1119: "active", 3119: "ended", 9812: "cancelled"}
-            if code in drill:
-                self.drill_states[hub_id] = drill[code]
+            if code in DRILL_STATES:
+                self.drill_states[hub_id] = DRILL_STATES[code]
                 self.async_update_listeners()
                 return
             if code in FAULT_CODES:

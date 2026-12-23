@@ -6,6 +6,10 @@
         "data": {
           "email": "Email",
           "password": "Password"
+        },
+        "data_description": {
+          "email": "The email address you use in the Cavius Alarm app.",
+          "password": "The password you use in the Cavius Alarm app."
         }
       },
       "reauth_confirm": {
@@ -13,6 +17,21 @@
         "data": {
           "email": "Email",
           "password": "Password"
+        },
+        "data_description": {
+          "email": "The email address you use in the Cavius Alarm app.",
+          "password": "The password you use in the Cavius Alarm app."
+        }
+      },
+      "reconfigure": {
+        "title": "Update Cavius LiviSense credentials",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "The email address you use in the Cavius Alarm app.",
+          "password": "The password you use in the Cavius Alarm app."
         }
       }
     },
@@ -24,7 +43,59 @@
     },
     "abort": {
       "already_configured": "Account is already configured",
-      "reauth_successful": "Account reconnected"
+      "reauth_successful": "Account reconnected",
+      "reconfigure_successful": "Credentials updated"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connectivity": {
+        "name": "Connectivity"
+      },
+      "websocket_connectivity": {
+        "name": "WebSocket connectivity"
+      },
+      "smoke_alarm": {
+        "name": "Smoke alarm"
+      },
+      "heat_alarm": {
+        "name": "Heat alarm"
+      },
+      "battery_low": {
+        "name": "Battery low"
+      },
+      "signal_loss": {
+        "name": "Signal loss"
+      },
+      "sensor_trouble": {
+        "name": "Sensor trouble"
+      }
+    },
+    "sensor": {
+      "last_cloud_update": {
+        "name": "Last cloud update"
+      },
+      "last_websocket_message": {
+        "name": "Last WebSocket message"
+      },
+      "fire_drill_state": {
+        "name": "Fire drill state",
+        "state": {
+          "planned": "Planned",
+          "active": "Active",
+          "ended": "Ended",
+          "cancelled": "Cancelled"
+        }
+      },
+      "last_fire_drill": {
+        "name": "Last fire drill"
+      },
+      "last_tested": {
+        "name": "Last tested"
+      },
+      "last_test_result": {
+        "name": "Last test result"
+      }
     }
   }
 }

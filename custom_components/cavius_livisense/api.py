@@ -97,11 +97,9 @@ class LiviSenseClient:
         return await self._request("GET", "/api/hubs?perPage=1000")
 
     async def hub(self, hub_id: str) -> dict[str, Any]:
-        from urllib.parse import quote
         return await self._request("GET", f"/api/hubs/{quote(hub_id, safe='')}")
 
     async def health(self, hub_id: str) -> dict[str, Any]:
-        from urllib.parse import quote
         return await self._request("GET", f"/api/hubs/{quote(hub_id, safe='')}/health")
 
     async def unacknowledged_alarms(self, hub_id: str) -> list[dict[str, Any]]:

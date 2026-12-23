@@ -3,13 +3,19 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.core import callback
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .api import ApiError, AuthError, ConnectionError, LiviSenseClient
 from .const import DOMAIN
 
-SCHEMA = vol.Schema({vol.Required("email"): str, vol.Required("password"): str})
+SCHEMA = vol.Schema({
+    vol.Required(CONF_EMAIL): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")),
+    vol.Required(CONF_PASSWORD): TextSelector(
+        TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")),
+})
+
 
 class CaviusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -39,10 +45,16 @@ class CaviusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
 
     async def async_step_reauth(self, entry_data):
-        self._reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input=None):
+        return await self._update_credentials("reauth_confirm", self._get_reauth_entry(), user_input)
+
+    async def async_step_reconfigure(self, user_input=None):
+        return await self._update_credentials("reconfigure", self._get_reconfigure_entry(), user_input)
+
+    async def _update_credentials(self, step_id, entry, user_input):
+        """Replace the credentials of an entry, for the same account only."""
         errors = {}
         if user_input is not None:
             try:
@@ -54,8 +66,8 @@ class CaviusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except ApiError:
                 errors["base"] = "unknown"
             else:
-                if identity != self._reauth_entry.unique_id:
-                    errors["base"] = "wrong_account"
-                else:
-                    return self.async_update_reload_and_abort(self._reauth_entry, data_updates=user_input)
-        return self.async_show_form(step_id="reauth_confirm", data_schema=SCHEMA, errors=errors)
+                if identity == entry.unique_id:
+                    return self.async_update_reload_and_abort(entry, data_updates=user_input)
+                errors["base"] = "wrong_account"
+        schema = self.add_suggested_values_to_schema(SCHEMA, {CONF_EMAIL: entry.data.get(CONF_EMAIL)})
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

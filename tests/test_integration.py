@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -69,7 +69,9 @@ async def test_setup_unload_reload_and_offline_hub(hass):
         assert coordinator.data["hub-id"]["hub"]["state"]["status"] == "offline"
         assert hass.states.get("binary_sensor.home_connectivity").state == "off"
         assert hass.states.get("binary_sensor.home_websocket_connectivity").state == "unknown"
-        assert hass.states.get("sensor.home_last_websocket_message").state == "unknown"
+        # Changes on every message, so it is registered but disabled by default.
+        message = er.async_get(hass).async_get("sensor.home_last_websocket_message")
+        assert message.disabled_by is er.RegistryEntryDisabler.INTEGRATION
         registry = dr.async_get(hass)
         hub_device = registry.async_get_device(identifiers={(DOMAIN, "hub-id")})
         smoke_device = registry.async_get_device(identifiers={(DOMAIN, "smoke-id")})

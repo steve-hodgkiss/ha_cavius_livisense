@@ -1,0 +1,43 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "websocket_connectivity": {
+        "default": "mdi:cloud-off-outline",
+        "state": {
+          "on": "mdi:cloud-check-outline"
+        }
+      },
+      "signal_loss": {
+        "default": "mdi:access-point",
+        "state": {
+          "on": "mdi:access-point-off"
+        }
+      }
+    },
+    "sensor": {
+      "last_cloud_update": {
+        "default": "mdi:cloud-clock-outline"
+      },
+      "last_websocket_message": {
+        "default": "mdi:message-text-clock-outline"
+      },
+      "fire_drill_state": {
+        "default": "mdi:fire-alert",
+        "state": {
+          "planned": "mdi:calendar-clock",
+          "ended": "mdi:check-circle-outline",
+          "cancelled": "mdi:cancel"
+        }
+      },
+      "last_fire_drill": {
+        "default": "mdi:fire-alert"
+      },
+      "last_tested": {
+        "default": "mdi:clipboard-text-clock-outline"
+      },
+      "last_test_result": {
+        "default": "mdi:clipboard-check-outline"
+      }
+    }
+  }
+}

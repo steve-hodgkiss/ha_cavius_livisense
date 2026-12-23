@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Recognize `MAINSSMOKECAVIUS` (mains powered) as a smoke detector, using the existing smoke alarm and diagnostic handling.
+- Translate entity names and states, and add icons. Entity IDs and unique IDs are unchanged.
+- Add a **Reconfigure** option to change the account password without removing the integration.
+- Allow deleting devices that the cloud no longer reports.
+- **Last WebSocket message** is disabled by default on new installations because it changes on every message.
+- Show an unknown rather than unavailable **Last cloud update** when an online hub omits the timestamp.
 
 ## 0.1.1
 

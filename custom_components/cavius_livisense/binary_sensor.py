@@ -1,141 +1,136 @@
-"""Verified hub online status."""
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers.entity import EntityCategory
+"""Alarm, fault and connectivity binary sensors."""
+from __future__ import annotations
 
-from .const import DOMAIN, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
+from typing import Any
 
-async def async_setup_entry(hass, entry, async_add_entities):
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+    BinarySensorEntityDescription,
+)
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
+from .coordinator import CaviusConfigEntry, LiviSenseCoordinator
+from .entity import CaviusEntity, CaviusOnlineEntity
+
+# Entities only read coordinator data, so updates need no limit.
+PARALLEL_UPDATES = 0
+
+FLAGS: dict[str, BinarySensorEntityDescription] = {
+    description.key: description
+    for description in (
+        BinarySensorEntityDescription(
+            key="smoke", translation_key="smoke_alarm", device_class=BinarySensorDeviceClass.SMOKE),
+        BinarySensorEntityDescription(
+            key="heat", translation_key="heat_alarm", device_class=BinarySensorDeviceClass.HEAT),
+        BinarySensorEntityDescription(
+            key="battery", translation_key="battery_low", device_class=BinarySensorDeviceClass.BATTERY,
+            entity_category=EntityCategory.DIAGNOSTIC),
+        BinarySensorEntityDescription(
+            key="signal", translation_key="signal_loss", device_class=BinarySensorDeviceClass.PROBLEM,
+            entity_category=EntityCategory.DIAGNOSTIC),
+        BinarySensorEntityDescription(
+            key="trouble", translation_key="sensor_trouble", device_class=BinarySensorDeviceClass.PROBLEM,
+            entity_category=EntityCategory.DIAGNOSTIC),
+    )
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: CaviusConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Add current entities, then any device that appears later."""
     coordinator = entry.runtime_data
-    known = set()
+    known: set[str] = set()
 
-    def add_new():
-        new = set(coordinator.data or {}) - known
-        if new:
-            async_add_entities(entity for hub_id in new for entity in (HubOnline(coordinator, hub_id), WebSocketConnectivity(coordinator, hub_id)))
-            known.update(new)
-
-    detector_known = set()
-
-    def add_detectors():
-        entities = []
+    @callback
+    def add_new() -> None:
+        entities: list[CaviusEntity] = []
         for hub_id, item in (coordinator.data or {}).items():
+            if hub_id not in known:
+                known.add(hub_id)
+                entities += [HubOnline(coordinator, hub_id), WebSocketConnectivity(coordinator, hub_id)]
             for device in item["hub"].get("devices", []):
-                if not isinstance(device, dict) or device.get("model") not in SUPPORTED_MODELS or not isinstance(device.get("id"), str):
+                if (not isinstance(device, dict) or device.get("model") not in SUPPORTED_MODELS
+                        or not isinstance(device.get("id"), str) or device["id"] in known):
                     continue
-                device_id = device["id"]
-                if device_id in detector_known:
-                    continue
-                detector_known.add(device_id)
+                known.add(device["id"])
                 if device["model"] in FIRE_DETECTOR_MODELS:
-                    alarm_key = "heat" if device["model"] == "HEATCAVIUS" else "smoke"
-                    keys = (alarm_key, "battery", "signal", "trouble")
+                    keys = ("heat" if device["model"] == "HEATCAVIUS" else "smoke", "battery", "signal", "trouble")
                 else:
                     keys = ("battery",)
-                entities.extend(DetectorFlag(coordinator, hub_id, device_id, key) for key in keys)
+                entities += [DetectorFlag(coordinator, hub_id, device["id"], key) for key in keys]
         if entities:
             async_add_entities(entities)
 
     add_new()
-    add_detectors()
-    entry.async_on_unload(coordinator.async_add_listener(add_detectors))
     entry.async_on_unload(coordinator.async_add_listener(add_new))
 
-class HubOnline(CoordinatorEntity, BinarySensorEntity):
+
+class HubOnline(CaviusEntity, BinarySensorEntity):
+    """Whether the cloud reports the hub online."""
+
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_name = "Connectivity"
+    _attr_translation_key = "connectivity"
 
-    def __init__(self, coordinator, hub_id):
-        super().__init__(coordinator)
-        self.hub_id = hub_id
-        self._attr_unique_id = f"{hub_id}_connectivity"
-        self._attr_device_info = {"identifiers": {(DOMAIN, hub_id)}}
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str) -> None:
+        super().__init__(coordinator, hub_id, None, "connectivity")
 
     @property
-    def available(self):
-        if not self.coordinator.last_update_success or self.hub_id not in self.coordinator.data:
-            return False
-        state = self.coordinator.data[self.hub_id]["hub"].get("state")
-        return isinstance(state, dict) and isinstance(state.get("status"), str) and bool(state["status"])
+    def available(self) -> bool:
+        return super().available and self.hub_status is not None
 
     @property
-    def is_on(self):
-        state = self.coordinator.data[self.hub_id]["hub"].get("state")
-        return isinstance(state, dict) and state.get("status") == "online"
+    def is_on(self) -> bool:
+        return self.hub_status == "online"
 
 
-class WebSocketConnectivity(CoordinatorEntity, BinarySensorEntity):
+class WebSocketConnectivity(CaviusEntity, BinarySensorEntity):
+    """Whether the cloud event stream is connected."""
+
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_name = "WebSocket connectivity"
+    _attr_translation_key = "websocket_connectivity"
 
-    def __init__(self, coordinator, hub_id):
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{hub_id}_websocket_connectivity"
-        self._attr_device_info = {"identifiers": {(DOMAIN, hub_id)}}
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str) -> None:
+        super().__init__(coordinator, hub_id, None, "websocket_connectivity")
 
     @property
-    def is_on(self):
+    def is_on(self) -> bool | None:
         return self.coordinator.websocket_connected
 
 
-class DetectorFlag(CoordinatorEntity, BinarySensorEntity):
+class DetectorFlag(CaviusOnlineEntity, BinarySensorEntity):
     """Read-only detector alarm or diagnostic flag."""
 
-    _attr_has_entity_name = True
-
-    def __init__(self, coordinator, hub_id, device_id, key):
-        super().__init__(coordinator)
-        self.hub_id = hub_id
-        self.device_id = device_id
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str, device_id: str, key: str) -> None:
+        super().__init__(coordinator, hub_id, device_id, key)
         self.key = key
-        self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_device_info = {"identifiers": {(DOMAIN, device_id)}}
-        self._attr_name = {"heat": "Heat alarm", "smoke": "Smoke alarm", "battery": "Battery low", "signal": "Signal loss", "trouble": "Sensor trouble"}[key]
-        self._attr_device_class = {"heat": BinarySensorDeviceClass.HEAT, "smoke": BinarySensorDeviceClass.SMOKE, "battery": BinarySensorDeviceClass.BATTERY, "signal": BinarySensorDeviceClass.PROBLEM, "trouble": BinarySensorDeviceClass.PROBLEM}[key]
-        if key not in ("smoke", "heat"):
-            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self.entity_description = FLAGS[key]
 
     @property
-    def available(self):
-        if not self.coordinator.last_update_success:
-            return False
-        item = (self.coordinator.data or {}).get(self.hub_id)
-        state = item["hub"].get("state") if item else None
-        return (isinstance(state, dict) and state.get("status") == "online"
-                and self.device_id in (
-                    self.coordinator._detectors(self.hub_id)
-                    if self.key != "battery"
-                    else {device["id"] for device in item["hub"].get("devices", [])
-                          if isinstance(device, dict)
-                          and device.get("model") in SUPPORTED_MODELS
-                          and isinstance(device.get("id"), str)}))
+    def available(self) -> bool:
+        models = SUPPORTED_MODELS if self.key == "battery" else FIRE_DETECTOR_MODELS
+        return super().available and self.record.get("model") in models
 
     @property
-    def is_on(self):
+    def is_on(self) -> bool | None:
         if self.key in ("smoke", "heat"):
             return self.coordinator.alarm_state(self.hub_id, self.device_id)
-        if self.key == "battery":
-            item = (self.coordinator.data or {}).get(self.hub_id, {})
-            device = next((device for device in item.get("hub", {}).get("devices", [])
-                           if isinstance(device, dict) and device.get("id") == self.device_id), None)
-            state = device.get("state") if isinstance(device, dict) else None
-            if isinstance(state, dict) and "warning" in state:
-                warning = state["warning"]
-                if warning == "lowBattery":
-                    return True
-                if warning is None:
-                    return False
-                # An unrelated warning does not establish battery health.
-                return None
+        if self.key == "battery" and "warning" in self.record_state:
+            warning = self.record_state["warning"]
+            if warning == "lowBattery":
+                return True
+            # An unrelated warning does not establish battery health.
+            return False if warning is None else None
         return self.coordinator.faults.value(self.hub_id, self.device_id, self.key)
 
-
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any] | None:
         if self.key in ("smoke", "heat"):
             return None
         return self.coordinator.faults.attributes(self.hub_id, self.device_id, self.key)
