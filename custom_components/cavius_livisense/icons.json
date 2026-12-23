@@ -37,6 +37,15 @@
       },
       "last_test_result": {
         "default": "mdi:clipboard-check-outline"
+      },
+      "warning": {
+        "default": "mdi:alert-circle-outline",
+        "state": {
+          "ok": "mdi:check-circle-outline"
+        }
+      },
+      "signal_strength": {
+        "default": "mdi:signal"
       }
     }
   }

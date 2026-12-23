@@ -19,6 +19,9 @@ from .entity import CaviusEntity, CaviusOnlineEntity
 # Entities only read coordinator data, so updates need no limit.
 PARALLEL_UPDATES = 0
 
+# Flags the cloud states explicitly in the device's warning field.
+WARNING_FLAGS = {"battery": "lowBattery", "signal": "signalLost"}
+
 FLAGS: dict[str, BinarySensorEntityDescription] = {
     description.key: description
     for description in (
@@ -121,11 +124,11 @@ class DetectorFlag(CaviusOnlineEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         if self.key in ("smoke", "heat"):
             return self.coordinator.alarm_state(self.hub_id, self.device_id)
-        if self.key == "battery" and "warning" in self.record_state:
+        if self.key in WARNING_FLAGS and "warning" in self.record_state:
             warning = self.record_state["warning"]
-            if warning == "lowBattery":
+            if warning == WARNING_FLAGS[self.key]:
                 return True
-            # An unrelated warning does not establish battery health.
+            # Only one warning is reported, so another one may hide this one.
             return False if warning is None else None
         return self.coordinator.faults.value(self.hub_id, self.device_id, self.key)
 

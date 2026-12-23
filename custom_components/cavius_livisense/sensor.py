@@ -5,12 +5,12 @@ from datetime import datetime, timezone
 import math
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DRILL_STATES, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
+from .const import DRILL_STATES, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS, WARNINGS
 from .coordinator import CaviusConfigEntry, LiviSenseCoordinator
 from .entity import CaviusEntity, CaviusOnlineEntity
 
@@ -38,10 +38,12 @@ async def async_setup_entry(
                         or not isinstance(device.get("id"), str) or device["id"] in known):
                     continue
                 known.add(device["id"])
-                entities.append(LastUpdate(coordinator, hub_id, device["id"]))
+                entities += [LastUpdate(coordinator, hub_id, device["id"]),
+                             DeviceWarning(coordinator, hub_id, device["id"])]
                 if device["model"] in FIRE_DETECTOR_MODELS:
                     entities += [LastTested(coordinator, hub_id, device["id"]),
-                                 LastTestResult(coordinator, hub_id, device["id"])]
+                                 LastTestResult(coordinator, hub_id, device["id"]),
+                                 SignalStrength(coordinator, hub_id, device["id"])]
         if entities:
             async_add_entities(entities)
 
@@ -163,3 +165,41 @@ class LastTestResult(CaviusOnlineEntity, SensorEntity):
         extras = self.record.get("extras")
         result = extras.get("lastTestResult") if isinstance(extras, dict) else None
         return result if isinstance(result, str) and result else None
+
+
+class DeviceWarning(CaviusOnlineEntity, SensorEntity):
+    """The single warning the cloud currently reports for a device."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options = list(WARNINGS.values())
+    _attr_translation_key = "warning"
+
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str, device_id: str) -> None:
+        super().__init__(coordinator, hub_id, device_id, "warning")
+
+    @property
+    def native_value(self) -> str | None:
+        state = self.record_state
+        if "warning" not in state:
+            return None
+        warning = state["warning"]
+        return WARNINGS.get(warning) if warning is None or isinstance(warning, str) else None
+
+
+class SignalStrength(CaviusOnlineEntity, SensorEntity):
+    """Cloud reported value. Its scale is undocumented, so no unit is claimed."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_translation_key = "signal_strength"
+
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str, device_id: str) -> None:
+        super().__init__(coordinator, hub_id, device_id, "signal_strength")
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.record_state.get("signalStrength")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return None
+        return value

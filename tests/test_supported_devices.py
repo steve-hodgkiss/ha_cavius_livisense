@@ -50,7 +50,8 @@ async def test_entities_and_diagnostics(coordinator):
     expected |= {"device-7_last_cloud_update", "device-7_battery", "hub_connectivity", "hub_websocket_connectivity",
                  "hub_last_cloud_update", "hub_last_websocket_message"}
     expected |= {"hub_fire_drill_state", "hub_last_fire_drill"}
-    expected |= {f"device-{i}_{key}" for i in range(7) for key in ("last_tested", "last_test_result")}
+    expected |= {f"device-{i}_{key}" for i in range(7) for key in ("last_tested", "last_test_result", "signal_strength")}
+    expected |= {f"device-{i}_warning" for i in range(8)}
     assert set(by_id) == expected
     assert by_id["device-5_heat"].device_class == BinarySensorDeviceClass.HEAT
     assert by_id["device-0_smoke"].device_class == BinarySensorDeviceClass.SMOKE
@@ -71,6 +72,53 @@ async def test_entities_and_diagnostics(coordinator):
     assert not by_id["device-5_heat"].available
     for call in entry.async_on_unload.call_args_list:
         call.args[0]()
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (50, 50), (0, 0), (-71.5, -71.5), (None, None), ("50", None), (True, None), (float("nan"), None),
+])
+async def test_signal_strength(coordinator, raw, expected):
+    """Only numeric cloud values are shown, and they never affect signal loss."""
+    await coordinator.async_refresh()
+    entry = SimpleNamespace(runtime_data=coordinator, async_on_unload=MagicMock())
+    entities = []
+    await sensor.async_setup_entry(coordinator.hass, entry, entities.extend)
+    entity = next(e for e in entities if e.unique_id == "device-0_signal_strength")
+    assert entity.native_value is None
+    await coordinator.async_apply_message("device:state", {
+        "hub": {"id": "hub"}, "device": {"id": "device-0"}, "state": {"signalStrength": raw}})
+    assert entity.native_value == expected
+    assert entity.available
+    assert coordinator.faults.value("hub", "device-0", "signal") is None
+    coordinator.data["hub"]["hub"]["state"] = {"status": "offline"}
+    assert not entity.available
+    for call in entry.async_on_unload.call_args_list:
+        call.args[0]()
+
+
+@pytest.mark.parametrize(("raw", "warning", "battery", "signal"), [
+    (None, "ok", False, False),
+    ("lowBattery", "low_battery", True, None),
+    ("signalLost", "signal_lost", None, True),
+    ("testFailed", "test_failed", None, None),
+    ("notTested", "not_tested", None, None),
+    ("somethingNew", None, None, None),
+    (["lowBattery"], None, None, None),
+])
+async def test_explicit_cloud_warning(coordinator, raw, warning, battery, signal):
+    """One reported warning can hide another, so only null clears both flags."""
+    await coordinator.async_refresh()
+    sensor_entity = sensor.DeviceWarning(coordinator, "hub", "device-0")
+    flags = {key: binary_sensor.DetectorFlag(coordinator, "hub", "device-0", key) for key in ("battery", "signal")}
+    assert sensor_entity.native_value is None
+    assert flags["signal"].is_on is None
+    await coordinator.async_apply_message("device:state", {
+        "hub": {"id": "hub"}, "device": {"id": "device-0"}, "state": {"warning": raw}})
+    assert sensor_entity.native_value == warning
+    assert warning is None or warning in sensor_entity.options
+    assert flags["battery"].is_on is battery
+    assert flags["signal"].is_on is signal
+    assert coordinator.alarm_state("hub", "device-0") is False
 
 
 async def test_mains_smoke_detector(coordinator):
@@ -201,7 +249,7 @@ async def test_real_ha_registry_reload_and_stable_ids(hass, code, alarm_state):
         assert hass.states.get(before["device-5_heat"]).state == alarm_state
         assert hass.states.get(before["device-0_last_tested"]).state == "unknown"
         assert hass.states.get(before["hub_fire_drill_state"]).state == "unknown"
-        assert len(before) == 57
+        assert len(before) == 72
         assert hass.states.get(before["device-3_smoke"]).state == alarm_state
         assert hass.states.get(before["device-4_smoke"]).state == alarm_state
         assert await hass.config_entries.async_reload(entry.entry_id)

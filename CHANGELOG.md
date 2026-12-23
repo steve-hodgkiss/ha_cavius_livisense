@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Recognize `MAINSSMOKECAVIUS` (mains powered) as a smoke detector, using the existing smoke alarm and diagnostic handling.
+- Report **Signal loss** from the explicit cloud warning, so it no longer stays unknown until an event arrives.
+- Add **Warning** and **Signal strength** diagnostic sensors.
 - Translate entity names and states, and add icons. Entity IDs and unique IDs are unchanged.
 - Add a **Reconfigure** option to change the account password without removing the integration.
 - Allow deleting devices that the cloud no longer reports.

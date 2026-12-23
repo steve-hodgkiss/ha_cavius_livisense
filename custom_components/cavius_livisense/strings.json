@@ -95,6 +95,19 @@
       },
       "last_test_result": {
         "name": "Last test result"
+      },
+      "warning": {
+        "name": "Warning",
+        "state": {
+          "ok": "No warning",
+          "low_battery": "Low battery",
+          "signal_lost": "Signal lost",
+          "test_failed": "Last test failed",
+          "not_tested": "Not tested"
+        }
+      },
+      "signal_strength": {
+        "name": "Signal strength"
       }
     }
   }
