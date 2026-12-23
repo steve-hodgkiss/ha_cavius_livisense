@@ -64,6 +64,7 @@ async def entry(hass):
         patch(f"{CLIENT}.hub", return_value=hub),
         patch(f"{CLIENT}.unacknowledged_alarms", return_value=[]),
         patch(f"{CLIENT}.activity", return_value=[]),
+        patch(f"{CLIENT}.health", return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []}),
         patch("custom_components.cavius_livisense.websocket.LiviSenseWebSocket.start"),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)

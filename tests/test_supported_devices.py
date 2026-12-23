@@ -28,6 +28,7 @@ def hub_data():
 def coordinator(hass):
     client = MagicMock()
     client.activity = AsyncMock(return_value=[])
+    client.health = AsyncMock(return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []})
     client.profile = AsyncMock(return_value={"hubIds": ["hub"]})
     client.hub = AsyncMock(return_value=hub_data())
     client.unacknowledged_alarms = AsyncMock(return_value=[])
@@ -47,9 +48,10 @@ async def test_entities_and_diagnostics(coordinator):
     by_id = {entity.unique_id: entity for entity in entities}
     expected = {f"device-{i}_{key}" for i in range(7)
                 for key in (("smoke" if i < 5 else "heat"), "battery", "signal", "trouble", "last_cloud_update")}
-    expected |= {"device-7_last_cloud_update", "device-7_battery", "hub_connectivity", "hub_websocket_connectivity",
+    expected |= {"device-7_last_cloud_update", "device-7_battery", "device-7_last_tested", "device-7_last_test_result", "hub_connectivity", "hub_websocket_connectivity",
                  "hub_last_cloud_update", "hub_last_websocket_message"}
-    expected |= {"hub_fire_drill_state", "hub_last_fire_drill"}
+    expected |= {"hub_fire_drill_state", "hub_last_fire_drill", "hub_last_tested", "hub_last_hushed_alarm",
+                 "hub_unacknowledged_alarms", "hub_health_problem"}
     expected |= {f"device-{i}_{key}" for i in range(7) for key in ("last_tested", "last_test_result", "signal_strength")}
     expected |= {f"device-{i}_warning" for i in range(8)}
     assert set(by_id) == expected
@@ -233,6 +235,7 @@ async def test_real_ha_registry_reload_and_stable_ids(hass, code, alarm_state):
         patch("custom_components.cavius_livisense.api.LiviSenseClient.hub", return_value=hub_data()),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.unacknowledged_alarms", return_value=[event(code)]),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.activity", return_value=[]),
+        patch("custom_components.cavius_livisense.api.LiviSenseClient.health", return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []}),
         patch("custom_components.cavius_livisense.websocket.LiviSenseWebSocket.start"),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -249,7 +252,7 @@ async def test_real_ha_registry_reload_and_stable_ids(hass, code, alarm_state):
         assert hass.states.get(before["device-5_heat"]).state == alarm_state
         assert hass.states.get(before["device-0_last_tested"]).state == "unknown"
         assert hass.states.get(before["hub_fire_drill_state"]).state == "unknown"
-        assert len(before) == 72
+        assert len(before) == 78
         assert hass.states.get(before["device-3_smoke"]).state == alarm_state
         assert hass.states.get(before["device-4_smoke"]).state == alarm_state
         assert await hass.config_entries.async_reload(entry.entry_id)

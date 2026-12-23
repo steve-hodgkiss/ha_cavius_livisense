@@ -46,6 +46,12 @@
       },
       "signal_strength": {
         "default": "mdi:signal"
+      },
+      "last_hushed_alarm": {
+        "default": "mdi:bell-sleep-outline"
+      },
+      "unacknowledged_alarms": {
+        "default": "mdi:bell-alert-outline"
       }
     }
   }

@@ -22,6 +22,13 @@ PARALLEL_UPDATES = 0
 # Flags the cloud states explicitly in the device's warning field.
 WARNING_FLAGS = {"battery": "lowBattery", "signal": "signalLost"}
 
+# Attribute names for the lists in the hub health response.
+HEALTH_LISTS = {
+    "issues": "issues",
+    "untested_devices": "untestedDevices",
+    "devices_with_warnings": "devicesWithWarnings",
+}
+
 FLAGS: dict[str, BinarySensorEntityDescription] = {
     description.key: description
     for description in (
@@ -55,7 +62,8 @@ async def async_setup_entry(
         for hub_id, item in (coordinator.data or {}).items():
             if hub_id not in known:
                 known.add(hub_id)
-                entities += [HubOnline(coordinator, hub_id), WebSocketConnectivity(coordinator, hub_id)]
+                entities += [HubOnline(coordinator, hub_id), WebSocketConnectivity(coordinator, hub_id),
+                             HubHealth(coordinator, hub_id)]
             for device in item["hub"].get("devices", []):
                 if (not isinstance(device, dict) or device.get("model") not in SUPPORTED_MODELS
                         or not isinstance(device.get("id"), str) or device["id"] in known):
@@ -105,6 +113,34 @@ class WebSocketConnectivity(CaviusEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return self.coordinator.websocket_connected
+
+
+class HubHealth(CaviusOnlineEntity, BinarySensorEntity):
+    """Whether the cloud lists anything that needs attention."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "health_problem"
+
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str) -> None:
+        super().__init__(coordinator, hub_id, None, "health_problem")
+
+    def _counts(self) -> dict[str, int]:
+        health = self.coordinator.health.get(self.hub_id, {})
+        return {name: len(health[key]) for name, key in HEALTH_LISTS.items()
+                if isinstance(health.get(key), list)}
+
+    @property
+    def is_on(self) -> bool | None:
+        counts = self._counts()
+        if any(counts.values()):
+            return True
+        healthy = self.coordinator.health.get(self.hub_id, {}).get("status") == "ok"
+        return False if healthy and len(counts) == len(HEALTH_LISTS) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._counts()
 
 
 class DetectorFlag(CaviusOnlineEntity, BinarySensorEntity):

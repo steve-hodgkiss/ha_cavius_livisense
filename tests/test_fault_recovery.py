@@ -34,6 +34,7 @@ def coordinator(hass, freezer):
     ]})
     client.unacknowledged_alarms = AsyncMock(return_value=[])
     client.activity = AsyncMock(return_value=[])
+    client.health = AsyncMock(return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []})
     result = LiviSenseCoordinator(hass, client)
     result._fault_stream_started = NOW - timedelta(days=1)
     return result

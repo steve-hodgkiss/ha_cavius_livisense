@@ -14,7 +14,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import ApiError, AuthError, LiviSenseClient
-from .const import DOMAIN, DRILL_STATES, UPDATE_INTERVAL, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
+from .const import DOMAIN, DRILL_STATES, HEALTH_INTERVAL, UPDATE_INTERVAL, FIRE_DETECTOR_MODELS, SUPPORTED_MODELS
 from .privacy import safe_identifier
 from .faults import FAULT_CODES, FaultEvidence
 
@@ -46,6 +46,10 @@ class LiviSenseCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._fault_hub_stream_started: dict[str, datetime] = {}
         self.alarm_events: dict[str, list[dict[str, Any]]] = {}
         self.drill_states: dict[str, str] = {}
+        self.health: dict[str, dict[str, Any]] = {}
+        self._last_health: dict[str, datetime] = {}
+        # Counted separately: alarm_events also retains acknowledged fires.
+        self.unacknowledged: dict[str, int] = {}
         self._cleared_alarms: dict[str, tuple[datetime | None, set[str]]] = {}
         self._cleared_device_states: dict[str, Any] = {}
         self._last_alarm_fetch: datetime | None = None
@@ -306,6 +310,8 @@ class LiviSenseCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                     raise ConfigEntryAuthFailed from exc
                 except ApiError as exc:
                     raise UpdateFailed(str(exc)) from exc
+                self.unacknowledged = {hub_id: len(events) for hub_id, events in alarms.items()
+                                       if isinstance(events, list)}
                 recovered = {}
                 for hub_id, events in alarms.items():
                     if not isinstance(events, list):
@@ -394,6 +400,23 @@ class LiviSenseCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     def request_alarm_reconciliation(self) -> None:
         self._last_alarm_fetch = None
 
+    async def _refresh_health(self, hub_id: str) -> None:
+        """Update the optional health summary without breaking alarm polling."""
+        now = datetime.now(UTC)
+        last = self._last_health.get(hub_id)
+        if last is not None and now - last < HEALTH_INTERVAL:
+            return
+        try:
+            self.health[hub_id] = await self.client.health(hub_id)
+        except AuthError:
+            raise
+        except ApiError:
+            # Unknown is safer than an old result. Retry at the next poll.
+            self.health.pop(hub_id, None)
+            self._last_health.pop(hub_id, None)
+        else:
+            self._last_health[hub_id] = now
+
     async def _fetch_snapshot(self) -> dict[str, dict[str, Any]]:
         try:
             profile = await self.client.profile()
@@ -405,6 +428,8 @@ class LiviSenseCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             for hub_id in ids:
                 if not isinstance(hub_id, str) or not hub_id:
                     raise ApiError("Malformed hub ID")
+                # First, so that the snapshot can include what it refreshed.
+                await self._refresh_health(hub_id)
                 hub = _unwrap(await self.client.hub(hub_id))
                 if hub.get("id") != hub_id or not isinstance(hub.get("devices"), list):
                     raise ApiError("Malformed hub data")

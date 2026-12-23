@@ -4,6 +4,8 @@ from datetime import timedelta
 DOMAIN = "cavius_livisense"
 PLATFORMS = ("binary_sensor", "sensor")
 UPDATE_INTERVAL = timedelta(minutes=5)
+# The health request appears to make the cloud refresh its record, so ask rarely.
+HEALTH_INTERVAL = timedelta(minutes=30)
 
 # Confirmed LiviSense API model identifiers.
 FIRE_DETECTOR_MODELS = ("SMOKECAVIUS", "SMOKECAVIUS_BLACK", "MAINSSMOKECAVIUS", "HEATCAVIUS")

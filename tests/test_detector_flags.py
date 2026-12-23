@@ -13,6 +13,7 @@ from custom_components.cavius_livisense.binary_sensor import DetectorFlag
 def coordinator(hass):
     client = MagicMock()
     client.activity = AsyncMock(return_value=[])
+    client.health = AsyncMock(return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []})
     client.profile = AsyncMock(return_value={"hubIds": ["hub"]})
     client.hub = AsyncMock(return_value={"data": {
         "id": "hub", "state": {"status": "online"},

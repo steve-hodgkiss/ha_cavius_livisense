@@ -57,14 +57,14 @@ async def test_setup_unload_reload_and_offline_hub(hass):
         patch("custom_components.cavius_livisense.api.LiviSenseClient.hub", return_value=hub),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.unacknowledged_alarms", return_value=[]),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.activity", return_value=[]),
-        patch("custom_components.cavius_livisense.api.LiviSenseClient.health", return_value={"status": "ok", "issues": []}) as health,
+        patch("custom_components.cavius_livisense.api.LiviSenseClient.health", return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []}) as health,
         patch("custom_components.cavius_livisense.websocket.LiviSenseWebSocket.start"),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
         list_hubs.assert_not_awaited()
-        health.assert_not_awaited()
+        health.assert_awaited_once_with("hub-id")
         assert coordinator.data["hub-id"]["hub"]["devices"][0]["id"] == "smoke-id"
         assert coordinator.data["hub-id"]["hub"]["state"]["status"] == "offline"
         assert hass.states.get("binary_sensor.home_connectivity").state == "off"
@@ -109,6 +109,7 @@ async def test_standard_diagnostics_download(hass, hass_client):
         patch("custom_components.cavius_livisense.api.LiviSenseClient.hub", return_value=hub) as get_hub,
         patch("custom_components.cavius_livisense.api.LiviSenseClient.unacknowledged_alarms", return_value=[]),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.activity", return_value=[]),
+        patch("custom_components.cavius_livisense.api.LiviSenseClient.health", return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []}),
         patch("custom_components.cavius_livisense.websocket.LiviSenseWebSocket.start"),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -145,6 +146,7 @@ async def test_fault_cache_survives_reload_without_restoring_stale_state(hass, f
         patch("custom_components.cavius_livisense.api.LiviSenseClient.hub", return_value=hub),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.unacknowledged_alarms", return_value=[]),
         patch("custom_components.cavius_livisense.api.LiviSenseClient.activity", return_value=[fault]) as activity,
+        patch("custom_components.cavius_livisense.api.LiviSenseClient.health", return_value={"status": "ok", "issues": [], "untestedDevices": [], "devicesWithWarnings": []}),
         patch("custom_components.cavius_livisense.websocket.LiviSenseWebSocket.start"),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)

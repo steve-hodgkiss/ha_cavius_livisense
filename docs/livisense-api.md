@@ -143,6 +143,21 @@ Notes:
 }
 ```
 
+### Stealth4 capture (December 2026)
+
+A redacted capture from a UK Stealth4 hub with one `MAINSSMOKECAVIUS` and one `REMOTECAVIUS`:
+
+- `state.warning`, `state.batteryLevel` and `state.signalStrength` were null on both devices.
+- `state.lastWarningAt` matched manual test times, so it is not evidence of a fault.
+- Hub `extras` also has `lastHushedFireAlarmAt` (null).
+- `/health` also returns `isUpdated`, `unacknowledgedEvents[]`, `untestedDevices[]` and
+  `devicesWithWarnings[]`, all empty. Its `state.updatedAt` was the request time, while
+  `GET /api/hubs/{hubId}` moments earlier was over seven hours old. The request therefore
+  appears to refresh the record. Whether it contacts the hub is **unverified**.
+- `/events` returns `meta` with `total`, `page`, `perPage`, `firstPage` and `lastPage`.
+- A manual test on a device creates activity code 1604 with matching `subject` (type
+  `device`) and `device` references.
+
 ## WebSocket (confirmed)
 
 ```

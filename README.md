@@ -28,6 +28,13 @@ The integration discovers all hub IDs returned by the account profile and suppor
 
 Hub diagnostics also include **Fire drill state** (planned, active, ended or cancelled, from live WebSocket events) and **Last fire drill** (cloud timestamp; may refer to when the drill was planned rather than when it started). Fire drill state is unknown until a live event arrives and is not restored after a restart. Drill lifecycle events never set smoke or heat flags; a concurrent drill never suppresses independent fire evidence.
 
+Hubs also have:
+
+- **Health problem:** on when the cloud lists an issue, an untested device or a device with a warning, with counts as attributes. Checked every 30 minutes, and unknown if that request fails.
+- **Unacknowledged alarms:** how many alarms still need acknowledging in the app. This is not proof of a current fire.
+- **Last tested:** when the whole system was last tested.
+- **Last hushed alarm:** disabled by default. Only an empty value has been captured.
+
 Smoke and heat detectors also have:
 
 - **Smoke alarm** (smoke detectors) or **Heat alarm** (heat detectors): active for a non-null detector alarm state (except an object carrying an explicit documented drill code), a documented fire REST event (1110/1111), or a fire WebSocket event. Hub-level events with no device ID flag all smoke and heat detectors on that hub. A device-specific event affects only that detector. Documented clear events clear the WebSocket flag; an absent REST event does not clear a WebSocket fire alarm. Unknown is shown until enough cloud data establishes a clear state.
@@ -35,10 +42,10 @@ Smoke and heat detectors also have:
 - **Battery low:** an explicit cloud warning of `lowBattery` indicates low battery; an explicitly null warning indicates no low-battery warning. Other warnings are unknown. When the warning field is absent, detector events 1384/3384 provide fallback evidence. Battery percentage remains unverified.
 - **Signal loss:** an explicit cloud warning of `signalLost` indicates loss; an explicitly null warning indicates no signal warning. Other warnings are unknown. When the warning field is absent, detector events 1381/3381 provide fallback evidence. Missing or null signal strength does not mean a healthy connection.
 - **Warning:** the warning the cloud currently reports: no warning, low battery, signal lost, last test failed or not tested. Also available for Smart Remotes. Unrecognized values are unknown.
-- **Signal strength:** the numeric cloud value when provided, otherwise unknown. Its scale is undocumented, so no unit is shown. It never sets or clears signal loss.
+- **Signal strength:** the numeric cloud value when provided, otherwise unknown. Its scale is undocumented, so no unit is shown. Disabled by default, because it was empty on the captured Stealth4 hubs. It never sets or clears signal loss.
 - **Sensor trouble:** detector events 1380/1389 latch trouble. No recovery is documented; tests, battery recovery and guessed 3xxx codes never clear it. RF jamming (1344) has no verified detector scope and does not set detector trouble.
 
-Smart Remotes expose **Last cloud update**, **Warning** and **Battery low** (from the explicit cloud warning). No buttons, alarm or signal entities are created.
+Smart Remotes expose **Last cloud update**, **Last tested**, **Last test result**, **Warning** and **Battery low** (from the explicit cloud warning). No buttons, alarm or signal entities are created.
 
 Acknowledgement (9411) is not an alarm clear. Drill, acknowledgement, classification and other documented non-fire event codes do not establish fire during REST recovery. Unknown or missing REST event codes produce an unknown alarm state for their targets unless independent fire evidence is present. Recovered REST fire events remain active after acknowledgement removes them from the endpoint, until an actual clear event is received. Codes 9412/9413 classify an alarm and do not clear it. Existing hush/clear handling uses 1659/9421/9422. Reloading while an actual alarm remains active can still cause an unavailable-to-on transition and trigger Home Assistant automations; account for this in safety-related automation design.
 

@@ -32,18 +32,20 @@ async def async_setup_entry(
             if hub_id not in known:
                 known.add(hub_id)
                 entities += [LastUpdate(coordinator, hub_id), LastWebSocketMessage(coordinator, hub_id),
-                             HubDrillState(coordinator, hub_id), LastFireDrill(coordinator, hub_id)]
+                             HubDrillState(coordinator, hub_id), LastFireDrill(coordinator, hub_id),
+                             LastTested(coordinator, hub_id), LastHushedAlarm(coordinator, hub_id),
+                             UnacknowledgedAlarms(coordinator, hub_id)]
             for device in item["hub"].get("devices", []):
                 if (not isinstance(device, dict) or device.get("model") not in SUPPORTED_MODELS
                         or not isinstance(device.get("id"), str) or device["id"] in known):
                     continue
                 known.add(device["id"])
                 entities += [LastUpdate(coordinator, hub_id, device["id"]),
-                             DeviceWarning(coordinator, hub_id, device["id"])]
+                             DeviceWarning(coordinator, hub_id, device["id"]),
+                             LastTested(coordinator, hub_id, device["id"]),
+                             LastTestResult(coordinator, hub_id, device["id"])]
                 if device["model"] in FIRE_DETECTOR_MODELS:
-                    entities += [LastTested(coordinator, hub_id, device["id"]),
-                                 LastTestResult(coordinator, hub_id, device["id"]),
-                                 SignalStrength(coordinator, hub_id, device["id"])]
+                    entities.append(SignalStrength(coordinator, hub_id, device["id"]))
         if entities:
             async_add_entities(entities)
 
@@ -136,19 +138,52 @@ class LastFireDrill(CaviusOnlineEntity, SensorEntity):
         return _iso_datetime(extras.get("lastFireDrillAt")) if isinstance(extras, dict) else None
 
 
+class LastHushedAlarm(CaviusOnlineEntity, SensorEntity):
+    """When a fire alarm was last hushed. Only null has been captured."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "last_hushed_alarm"
+
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str) -> None:
+        super().__init__(coordinator, hub_id, None, "last_hushed_alarm")
+
+    @property
+    def native_value(self) -> datetime | None:
+        extras = self.record.get("extras")
+        return _iso_datetime(extras.get("lastHushedFireAlarmAt")) if isinstance(extras, dict) else None
+
+
+class UnacknowledgedAlarms(CaviusOnlineEntity, SensorEntity):
+    """How many alarms still need acknowledging in the app."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_translation_key = "unacknowledged_alarms"
+
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str) -> None:
+        super().__init__(coordinator, hub_id, None, "unacknowledged_alarms")
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.unacknowledged.get(self.hub_id)
+
+
 class LastTested(CaviusOnlineEntity, SensorEntity):
-    """When the detector was last tested."""
+    """When the whole system, or one device, was last tested."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "last_tested"
 
-    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str, device_id: str) -> None:
+    def __init__(self, coordinator: LiviSenseCoordinator, hub_id: str, device_id: str | None = None) -> None:
         super().__init__(coordinator, hub_id, device_id, "last_tested")
 
     @property
     def native_value(self) -> datetime | None:
-        return _iso_datetime(self.record.get("lastTestedAt"))
+        source = self.record if self.device_id else self.record.get("extras")
+        return _iso_datetime(source.get("lastTestedAt")) if isinstance(source, dict) else None
 
 
 class LastTestResult(CaviusOnlineEntity, SensorEntity):
@@ -191,6 +226,8 @@ class SignalStrength(CaviusOnlineEntity, SensorEntity):
     """Cloud reported value. Its scale is undocumented, so no unit is claimed."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Null on every captured Stealth4 hub, so new installations opt in.
+    _attr_entity_registry_enabled_default = False
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_translation_key = "signal_strength"
 
