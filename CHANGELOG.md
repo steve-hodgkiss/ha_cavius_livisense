@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the Cavius icon and logo, shown by Home Assistant 2026.3 and later.
 - Recognize `MAINSSMOKECAVIUS` (mains powered) as a smoke detector, using the existing smoke alarm and diagnostic handling.
 - Report **Signal loss** from the explicit cloud warning, so it no longer stays unknown until an event arrives.
 - Add **Warning** and **Signal strength** diagnostic sensors.
